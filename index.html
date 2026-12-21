@@ -61,6 +61,22 @@ button:active{transform:translate(3px,3px);box-shadow:2px 2px 0 var(--ink);}
 }
 #settingsBtn{margin-left:auto;background:var(--blue);color:var(--white);}
 #panic{background:var(--ink);color:var(--paper);}
+.instrumentWrap{position:relative;display:flex;}
+#instrumentMenu{
+  position:absolute;top:calc(100% + 10px);left:0;z-index:20;
+  background:var(--paper);border:3px solid var(--ink);
+  box-shadow:6px 6px 0 var(--ink);
+  min-width:210px;padding:8px;
+  display:flex;flex-direction:column;gap:6px;
+}
+#instrumentMenu[hidden]{display:none;}
+.menuGroupLabel{font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;opacity:.5;padding:4px 8px;}
+.instrumentOption{
+  width:100%;text-align:left;box-shadow:none;
+  padding:10px 14px;font-size:14px;
+}
+.instrumentOption.selected{background:var(--yellow);}
+.instrumentOption:active{transform:translate(2px,2px);box-shadow:none;}
 #keyboard{
   position:relative;flex:1;min-height:220px;
   margin:18px 22px 8px;border:4px solid var(--ink);background:var(--ink);
@@ -162,6 +178,10 @@ footer{
 </header>
 <div class="controls">
   <button id="sustain" aria-pressed="false">Sustain: Off</button>
+  <div class="instrumentWrap">
+    <button id="instrumentBtn" aria-haspopup="true">Instrument: Sine</button>
+    <div id="instrumentMenu" hidden></div>
+  </div>
   <div id="rangeIndicator">C4 &ndash; C5</div>
   <button id="settingsBtn" aria-haspopup="dialog">Settings</button>
   <button id="panic">All Notes Off</button>
@@ -173,7 +193,7 @@ footer{
 </main>
 <input type="range" id="keySlider" min="0" max="1000" step="1" value="500" aria-label="Keyboard position">
 <footer>Touch or slide across keys &middot; Drag the bar below the keys to shift the keyboard &middot; Add to home screen</footer>
-<div id="version">v.1.4</div>
+<div id="version">v.1.5</div>
 <div id="settingsOverlay" hidden>
   <div id="settingsPanel" role="dialog" aria-label="Settings">
     <h2>Settings</h2>
@@ -205,6 +225,7 @@ const BLACK_KEYS=[];
 
 const state={sustain:false};
 let visibleKeys=DEFAULT_VISIBLE;
+let currentInstrument=0;
 
 const keyboardEl=document.getElementById('keyboard');
 const stripEl=document.getElementById('strip');
@@ -215,6 +236,8 @@ const slider=document.getElementById('keySlider');
 const settingsOverlay=document.getElementById('settingsOverlay');
 const viewSlider=document.getElementById('viewSlider');
 const viewValue=document.getElementById('viewValue');
+const instrumentBtn=document.getElementById('instrumentBtn');
+const instrumentMenu=document.getElementById('instrumentMenu');
 
 WHITE_MIDIS.forEach(midi=>{
   const el=document.createElement('div');
@@ -272,6 +295,50 @@ function ensureAudio(){
 
 function freqForMidi(midi){return 440*Math.pow(2,(midi-69)/12);}
 
+function tone(dest,freq,type,level,t,detune){
+  const o=ctx.createOscillator();
+  o.type=type;
+  o.frequency.value=freq;
+  if(detune){o.detune.value=detune;}
+  const g=ctx.createGain();
+  g.gain.value=level;
+  o.connect(g);
+  g.connect(dest);
+  o.start(t);
+  return o;
+}
+
+const INSTRUMENTS=[
+  {name:'Sine',build:(t,freq,gain)=>{
+    gain.gain.setTargetAtTime(0.22,t,0.02);
+    return [tone(gain,freq,'sine',1,t)];
+  }},
+  {name:'Soft Pad',build:(t,freq,gain)=>{
+    const filter=ctx.createBiquadFilter();
+    filter.type='lowpass';
+    filter.frequency.value=2400;
+    filter.Q.value=0.3;
+    filter.connect(gain);
+    gain.gain.setTargetAtTime(0.2,t,0.02);
+    return [tone(filter,freq,'triangle',1,t),tone(filter,freq,'sine',0.5,t,6)];
+  }},
+  {name:'Piano',build:(t,freq,gain)=>{
+    gain.gain.setTargetAtTime(0.25,t,0.005);
+    gain.gain.setTargetAtTime(0.05,t+0.03,0.6);
+    return [tone(gain,freq,'triangle',1,t),tone(gain,freq*2,'sine',0.3,t),tone(gain,freq*3,'sine',0.12,t)];
+  }},
+  {name:'Xylophone',build:(t,freq,gain)=>{
+    gain.gain.setTargetAtTime(0.3,t,0.003);
+    gain.gain.setTargetAtTime(0.001,t+0.005,0.12);
+    return [tone(gain,freq,'sine',1,t),tone(gain,freq*3,'sine',0.2,t)];
+  }},
+  {name:'Celesta',build:(t,freq,gain)=>{
+    gain.gain.setTargetAtTime(0.22,t,0.008);
+    gain.gain.setTargetAtTime(0.05,t+0.01,0.5);
+    return [tone(gain,freq,'sine',1,t),tone(gain,freq*2,'sine',0.2,t),tone(gain,freq*3,'sine',0.08,t)];
+  }}
+];
+
 function noteOn(midi){
   ensureAudio();
   if(sustainedVoices.has(midi)){
@@ -280,31 +347,11 @@ function noteOn(midi){
   }
   if(activeVoices.has(midi)){return;}
   const t=ctx.currentTime;
-  const freq=freqForMidi(midi);
   const gain=ctx.createGain();
   gain.gain.setValueAtTime(0,t);
-  gain.gain.setTargetAtTime(0.2,t,0.02);
-  const filter=ctx.createBiquadFilter();
-  filter.type='lowpass';
-  filter.frequency.value=2400;
-  filter.Q.value=0.3;
-  const osc1=ctx.createOscillator();
-  osc1.type='triangle';
-  osc1.frequency.value=freq;
-  const osc2=ctx.createOscillator();
-  osc2.type='sine';
-  osc2.frequency.value=freq;
-  osc2.detune.value=6;
-  const osc2Gain=ctx.createGain();
-  osc2Gain.gain.value=0.5;
-  osc1.connect(filter);
-  osc2.connect(osc2Gain);
-  osc2Gain.connect(filter);
-  filter.connect(gain);
   gain.connect(master);
-  osc1.start(t);
-  osc2.start(t);
-  activeVoices.set(midi,{gain,oscs:[osc1,osc2]});
+  const oscs=INSTRUMENTS[currentInstrument].build(t,freqForMidi(midi),gain);
+  activeVoices.set(midi,{gain,oscs});
 }
 
 function releaseVoice(voice,timeConstant){
@@ -411,6 +458,12 @@ window.addEventListener('blur',()=>{
 keyboardEl.addEventListener('contextmenu',event=>event.preventDefault());
 document.addEventListener('gesturestart',event=>event.preventDefault());
 
+document.addEventListener('pointerdown',event=>{
+  if(!instrumentMenu.hidden&&!event.target.closest('.instrumentWrap')){
+    instrumentMenu.hidden=true;
+  }
+});
+
 function setSustain(on){
   state.sustain=on;
   sustainBtn.classList.toggle('on',on);
@@ -421,6 +474,49 @@ function setSustain(on){
 sustainBtn.addEventListener('click',()=>{
   setSustain(!state.sustain);
   blip(state.sustain?660:330,0.08,'square',0.12);
+});
+
+function updateInstrumentUI(){
+  instrumentBtn.textContent='Instrument: '+INSTRUMENTS[currentInstrument].name;
+  instrumentMenu.querySelectorAll('.instrumentOption').forEach((el,i)=>{
+    el.classList.toggle('selected',i===currentInstrument);
+  });
+}
+
+function previewInstrument(index){
+  ensureAudio();
+  const t=ctx.currentTime;
+  const gain=ctx.createGain();
+  gain.gain.setValueAtTime(0,t);
+  gain.connect(master);
+  const oscs=INSTRUMENTS[index].build(t,freqForMidi(72),gain);
+  gain.gain.setTargetAtTime(0,t+0.9,0.15);
+  oscs.forEach(o=>o.stop(t+0.9+0.15*6+0.1));
+}
+
+function selectInstrument(index){
+  currentInstrument=index;
+  updateInstrumentUI();
+  instrumentMenu.hidden=true;
+  previewInstrument(index);
+}
+
+const menuGroupLabel=document.createElement('div');
+menuGroupLabel.className='menuGroupLabel';
+menuGroupLabel.textContent='Instruments';
+instrumentMenu.appendChild(menuGroupLabel);
+INSTRUMENTS.forEach((inst,index)=>{
+  const opt=document.createElement('button');
+  opt.className='instrumentOption';
+  opt.textContent=inst.name;
+  opt.addEventListener('click',()=>selectInstrument(index));
+  instrumentMenu.appendChild(opt);
+});
+updateInstrumentUI();
+
+instrumentBtn.addEventListener('click',()=>{
+  instrumentMenu.hidden=!instrumentMenu.hidden;
+  blip(590,0.07,'triangle',0.12);
 });
 
 function applyScroll(){
@@ -448,6 +544,7 @@ viewSlider.addEventListener('input',()=>{
 });
 
 document.getElementById('settingsBtn').addEventListener('click',()=>{
+  instrumentMenu.hidden=true;
   settingsOverlay.hidden=false;
   blip(520,0.08,'triangle',0.14);
 });
@@ -463,6 +560,8 @@ document.getElementById('resetBtn').addEventListener('click',()=>{
   viewSlider.value=DEFAULT_VISIBLE;
   viewValue.textContent=String(DEFAULT_VISIBLE);
   slider.value=DEFAULT_SLIDER;
+  currentInstrument=0;
+  updateInstrumentUI();
   setSustain(false);
   layoutKeyboard();
   blip(330,0.1,'square',0.12);
@@ -470,7 +569,6 @@ document.getElementById('resetBtn').addEventListener('click',()=>{
 
 document.getElementById('panic').addEventListener('click',()=>{
   allNotesOff();
-  blip(180,0.12,'sawtooth',0.12);
 });
 
 layoutKeyboard();
