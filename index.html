@@ -30,15 +30,15 @@ body{
 }
 header{
   display:flex;align-items:center;justify-content:space-between;gap:16px;
-  padding:14px 22px;border-bottom:4px solid var(--ink);
+  padding:calc(30px + env(safe-area-inset-top,0px)) 22px 14px;border-bottom:4px solid var(--ink);
 }
-h1{font-size:clamp(26px,4.5vw,48px);font-weight:800;letter-spacing:.06em;line-height:1;white-space:nowrap;}
+h1{font-size:clamp(20px,3vw,30px);font-weight:800;letter-spacing:.06em;line-height:1;white-space:nowrap;}
 h1 .accent{color:var(--red);}
-.shapes{display:flex;align-items:center;gap:14px;flex-shrink:0;}
-.shape{width:34px;height:34px;}
+.shapes{display:flex;align-items:center;gap:12px;flex-shrink:0;}
+.shape{width:26px;height:26px;}
 .shape.circle{background:var(--red);border-radius:50%;}
 .shape.square{background:var(--blue);}
-.shape.triangle{width:0;height:0;border-left:19px solid transparent;border-right:19px solid transparent;border-bottom:34px solid var(--yellow);}
+.shape.triangle{width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-bottom:26px solid var(--yellow);}
 .controls{
   display:flex;align-items:stretch;gap:14px;flex-wrap:wrap;
   padding:14px 22px;border-bottom:4px solid var(--ink);
@@ -53,10 +53,8 @@ button{
 button:active{transform:translate(3px,3px);box-shadow:2px 2px 0 var(--ink);}
 #sustain{min-width:190px;}
 #sustain.on{background:var(--red);color:var(--white);}
-.octave{display:flex;align-items:stretch;gap:14px;}
-.octave button{background:var(--blue);color:var(--white);min-width:64px;font-size:22px;padding:8px 16px;}
-#octaveLabel{
-  display:flex;align-items:center;justify-content:center;
+#rangeIndicator{
+  display:flex;align-items:center;justify-content:center;white-space:nowrap;
   background:var(--yellow);border:3px solid var(--ink);
   padding:10px 18px;font-weight:800;font-size:16px;letter-spacing:.08em;
   box-shadow:5px 5px 0 var(--ink);
@@ -84,6 +82,26 @@ button:active{transform:translate(3px,3px);box-shadow:2px 2px 0 var(--ink);}
   background:var(--ink);border:3px solid var(--ink);
 }
 .key.black.active{background:var(--blue);}
+#octaveSlider{
+  -webkit-appearance:none;appearance:none;
+  display:block;width:calc(100% - 44px);height:44px;
+  margin:0 22px 10px;background:transparent;cursor:pointer;
+}
+#octaveSlider::-webkit-slider-runnable-track{
+  height:16px;background:var(--white);border:3px solid var(--ink);
+}
+#octaveSlider::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;
+  width:28px;height:34px;margin-top:-9px;
+  background:var(--red);border:3px solid var(--ink);border-radius:0;
+}
+#octaveSlider::-moz-range-track{
+  height:16px;background:var(--white);border:3px solid var(--ink);
+}
+#octaveSlider::-moz-range-thumb{
+  width:28px;height:34px;background:var(--red);
+  border:3px solid var(--ink);border-radius:0;
+}
 footer{
   padding:6px 22px 12px;text-align:center;
   font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.55;
@@ -106,44 +124,41 @@ footer{
 </header>
 <div class="controls">
   <button id="sustain" aria-pressed="false">Sustain: Off</button>
-  <div class="octave">
-    <button id="octDown" aria-label="Octave down">&minus;</button>
-    <div id="octaveLabel">OCT 4</div>
-    <button id="octUp" aria-label="Octave up">+</button>
-  </div>
+  <div id="rangeIndicator">C4 &ndash; C5</div>
   <button id="panic">All Notes Off</button>
 </div>
 <main id="keyboard" aria-label="Piano keyboard">
   <div class="white-row" id="whiteRow"></div>
 </main>
-<footer>Touch or slide across keys &middot; Desktop keys A W S E D F T G Y H U J K &middot; Add to home screen</footer>
+<input type="range" id="octaveSlider" min="1" max="7" step="0.01" value="4" aria-label="Octave range">
+<footer>Touch or slide across keys &middot; Drag the bar below the keys to change range &middot; Add to home screen</footer>
 <script>
 'use strict';
 const WHITE_OFFSETS=[0,2,4,5,7,9,11,12];
 const BLACK_KEYS=[{offset:1,after:0},{offset:3,after:1},{offset:6,after:3},{offset:8,after:4},{offset:10,after:5}];
-const NOTE_NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B','C'];
-const COMPUTER_KEYS={a:0,w:1,s:2,e:3,d:4,f:5,t:6,g:7,y:8,h:9,u:10,j:11,k:12};
+const SEMITONE_NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 
 const state={octave:4,sustain:false};
 
 const keyboardEl=document.getElementById('keyboard');
 const whiteRow=document.getElementById('whiteRow');
 const sustainBtn=document.getElementById('sustain');
-const octaveLabel=document.getElementById('octaveLabel');
+const rangeIndicator=document.getElementById('rangeIndicator');
+const slider=document.getElementById('octaveSlider');
 const offsetEls={};
+const offsetLabels={};
 
 WHITE_OFFSETS.forEach(offset=>{
   const el=document.createElement('div');
   el.className='key white';
   el.dataset.offset=offset;
   el.setAttribute('role','button');
-  el.setAttribute('aria-label',NOTE_NAMES[offset]);
   const label=document.createElement('span');
   label.className='label';
-  label.textContent=NOTE_NAMES[offset];
   el.appendChild(label);
   whiteRow.appendChild(el);
   offsetEls[offset]=el;
+  offsetLabels[offset]=label;
 });
 BLACK_KEYS.forEach(({offset,after})=>{
   const el=document.createElement('div');
@@ -151,7 +166,6 @@ BLACK_KEYS.forEach(({offset,after})=>{
   el.dataset.offset=offset;
   el.style.left=((after+1)*(100/WHITE_OFFSETS.length)-4)+'%';
   el.setAttribute('role','button');
-  el.setAttribute('aria-label',NOTE_NAMES[offset]);
   keyboardEl.appendChild(el);
   offsetEls[offset]=el;
 });
@@ -162,7 +176,6 @@ const activeVoices=new Map();
 const sustainedVoices=new Map();
 const heldCounts=new Map();
 const pointers=new Map();
-const computerHeld=new Map();
 
 function ensureAudio(){
   if(!ctx){
@@ -184,16 +197,31 @@ function ensureAudio(){
 
 function midiForOffset(offset){return (state.octave+1)*12+offset;}
 function freqForMidi(midi){return 440*Math.pow(2,(midi-69)/12);}
+function freqForOffset(offset){return freqForMidi(midiForOffset(offset));}
+function noteName(midi){
+  const m=Math.round(midi);
+  return SEMITONE_NAMES[((m%12)+12)%12]+(Math.floor(m/12)-1);
+}
 
-function noteOn(midi){
+function updateRangeUI(){
+  const base=midiForOffset(0);
+  rangeIndicator.textContent=noteName(base)+' \u2013 '+noteName(base+12);
+  WHITE_OFFSETS.forEach(offset=>{
+    const name=noteName(midiForOffset(offset));
+    offsetLabels[offset].textContent=name;
+    offsetEls[offset].setAttribute('aria-label',name);
+  });
+}
+
+function noteOn(offset){
   ensureAudio();
-  if(sustainedVoices.has(midi)){
-    releaseVoice(sustainedVoices.get(midi),0.03);
-    sustainedVoices.delete(midi);
+  if(sustainedVoices.has(offset)){
+    releaseVoice(sustainedVoices.get(offset),0.03);
+    sustainedVoices.delete(offset);
   }
-  if(activeVoices.has(midi)){return;}
+  if(activeVoices.has(offset)){return;}
   const t=ctx.currentTime;
-  const freq=freqForMidi(midi);
+  const freq=freqForOffset(offset);
   const gain=ctx.createGain();
   gain.gain.setValueAtTime(0,t);
   gain.gain.setTargetAtTime(0.2,t,0.02);
@@ -217,7 +245,7 @@ function noteOn(midi){
   gain.connect(master);
   osc1.start(t);
   osc2.start(t);
-  activeVoices.set(midi,{gain,oscs:[osc1,osc2]});
+  activeVoices.set(offset,{gain,oscs:[osc1,osc2],offset});
 }
 
 function releaseVoice(voice,timeConstant){
@@ -226,12 +254,12 @@ function releaseVoice(voice,timeConstant){
   voice.oscs.forEach(osc=>osc.stop(t+timeConstant*6+0.1));
 }
 
-function noteOff(midi){
-  const voice=activeVoices.get(midi);
+function noteOff(offset){
+  const voice=activeVoices.get(offset);
   if(!voice){return;}
-  activeVoices.delete(midi);
+  activeVoices.delete(offset);
   if(state.sustain){
-    sustainedVoices.set(midi,voice);
+    sustainedVoices.set(offset,voice);
   }else{
     releaseVoice(voice,0.12);
   }
@@ -248,7 +276,6 @@ function allNotesOff(){
   heldCounts.clear();
   releaseSustained();
   pointers.clear();
-  computerHeld.clear();
   document.querySelectorAll('.key.active').forEach(el=>el.classList.remove('active'));
 }
 
@@ -270,22 +297,21 @@ function blip(freq,duration,type,volume){
 
 function pressKey(el){
   const offset=Number(el.dataset.offset);
-  const midi=midiForOffset(offset);
-  const count=heldCounts.get(midi)||0;
-  heldCounts.set(midi,count+1);
-  if(count===0){noteOn(midi);}
+  const count=heldCounts.get(offset)||0;
+  heldCounts.set(offset,count+1);
+  if(count===0){noteOn(offset);}
   el.classList.add('active');
-  return{midi,el};
+  return{offset,el};
 }
 
 function releaseKey(info){
-  const count=(heldCounts.get(info.midi)||1)-1;
+  const count=(heldCounts.get(info.offset)||1)-1;
   if(count<=0){
-    heldCounts.delete(info.midi);
-    noteOff(info.midi);
+    heldCounts.delete(info.offset);
+    noteOff(info.offset);
     info.el.classList.remove('active');
   }else{
-    heldCounts.set(info.midi,count);
+    heldCounts.set(info.offset,count);
   }
 }
 
@@ -302,9 +328,8 @@ window.addEventListener('pointermove',event=>{
   const info=pointers.get(event.pointerId);
   const under=document.elementFromPoint(event.clientX,event.clientY);
   const el=under?under.closest('.key'):null;
-  const currentOffset=Number(info.el.dataset.offset);
   const nextOffset=el?Number(el.dataset.offset):null;
-  if(nextOffset!==currentOffset){
+  if(nextOffset!==info.offset){
     pointers.delete(event.pointerId);
     releaseKey(info);
     if(el){
@@ -327,23 +352,6 @@ window.addEventListener('blur',()=>{
 keyboardEl.addEventListener('contextmenu',event=>event.preventDefault());
 document.addEventListener('gesturestart',event=>event.preventDefault());
 
-window.addEventListener('keydown',event=>{
-  if(event.repeat||event.metaKey||event.ctrlKey||event.altKey){return;}
-  const k=event.key.toLowerCase();
-  const offset=COMPUTER_KEYS[k];
-  if(offset===undefined||computerHeld.has(k)){return;}
-  const el=offsetEls[offset];
-  if(!el){return;}
-  computerHeld.set(k,pressKey(el));
-});
-window.addEventListener('keyup',event=>{
-  const k=event.key.toLowerCase();
-  const info=computerHeld.get(k);
-  if(!info){return;}
-  computerHeld.delete(k);
-  releaseKey(info);
-});
-
 sustainBtn.addEventListener('click',()=>{
   state.sustain=!state.sustain;
   sustainBtn.classList.toggle('on',state.sustain);
@@ -353,23 +361,25 @@ sustainBtn.addEventListener('click',()=>{
   blip(state.sustain?660:330,0.08,'square',0.12);
 });
 
-function changeOctave(delta){
-  const next=Math.min(7,Math.max(1,state.octave+delta));
-  if(next===state.octave){
-    blip(220,0.06,'square',0.1);
-    return;
-  }
-  state.octave=next;
-  octaveLabel.textContent='OCT '+state.octave;
-  blip(delta>0?880:440,0.08,'triangle',0.14);
-}
-document.getElementById('octUp').addEventListener('click',()=>changeOctave(1));
-document.getElementById('octDown').addEventListener('click',()=>changeOctave(-1));
+slider.addEventListener('input',()=>{
+  state.octave=parseFloat(slider.value);
+  updateRangeUI();
+  if(!ctx){return;}
+  const t=ctx.currentTime;
+  const glide=voice=>{
+    const freq=freqForOffset(voice.offset);
+    voice.oscs.forEach(osc=>osc.frequency.setTargetAtTime(freq,t,0.03));
+  };
+  activeVoices.forEach(glide);
+  sustainedVoices.forEach(glide);
+});
 
 document.getElementById('panic').addEventListener('click',()=>{
   allNotesOff();
   blip(180,0.12,'sawtooth',0.12);
 });
+
+updateRangeUI();
 </script>
 </body>
 </html>
