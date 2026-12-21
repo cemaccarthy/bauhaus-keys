@@ -59,7 +59,8 @@ button:active{transform:translate(3px,3px);box-shadow:2px 2px 0 var(--ink);}
   padding:10px 18px;font-weight:800;font-size:16px;letter-spacing:.08em;
   box-shadow:5px 5px 0 var(--ink);
 }
-#panic{background:var(--ink);color:var(--paper);margin-left:auto;}
+#settingsBtn{margin-left:auto;background:var(--blue);color:var(--white);}
+#panic{background:var(--ink);color:var(--paper);}
 #keyboard{
   position:relative;flex:1;min-height:220px;
   margin:18px 22px 8px;border:4px solid var(--ink);background:var(--ink);
@@ -88,7 +89,7 @@ button:active{transform:translate(3px,3px);box-shadow:2px 2px 0 var(--ink);}
   display:block;width:calc(100% - 44px);height:44px;
   margin:0 22px 10px;background:transparent;cursor:pointer;
 }
-#keySlider::-webkit-slider-runnable-track{
+#keySlider::-webkit-slider-runnable-track,#viewSlider::-webkit-slider-runnable-track{
   height:16px;background:var(--white);border:3px solid var(--ink);
 }
 #keySlider::-webkit-slider-thumb{
@@ -96,20 +97,56 @@ button:active{transform:translate(3px,3px);box-shadow:2px 2px 0 var(--ink);}
   width:28px;height:34px;margin-top:-9px;
   background:var(--red);border:3px solid var(--ink);border-radius:0;
 }
-#keySlider::-moz-range-track{
+#keySlider::-moz-range-track,#viewSlider::-moz-range-track{
   height:16px;background:var(--white);border:3px solid var(--ink);
 }
 #keySlider::-moz-range-thumb{
   width:28px;height:34px;background:var(--red);
   border:3px solid var(--ink);border-radius:0;
 }
+#settingsOverlay{
+  position:fixed;inset:0;z-index:10;
+  background:rgba(20,20,20,.45);
+  display:flex;align-items:center;justify-content:center;padding:22px;
+}
+#settingsOverlay[hidden]{display:none;}
+#settingsPanel{
+  background:var(--paper);border:4px solid var(--ink);
+  box-shadow:8px 8px 0 var(--ink);padding:22px;width:min(420px,100%);
+}
+#settingsPanel h2{font-size:22px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin-bottom:20px;}
+.settingRow{display:flex;align-items:center;gap:14px;margin-bottom:24px;}
+.settingRow label{font-weight:700;text-transform:uppercase;font-size:14px;letter-spacing:.05em;white-space:nowrap;}
+#viewSlider{
+  -webkit-appearance:none;appearance:none;flex:1;min-width:0;height:36px;
+  background:transparent;cursor:pointer;
+}
+#viewSlider::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;
+  width:24px;height:30px;margin-top:-8px;
+  background:var(--blue);border:3px solid var(--ink);border-radius:0;
+}
+#viewSlider::-moz-range-thumb{
+  width:24px;height:30px;background:var(--blue);
+  border:3px solid var(--ink);border-radius:0;
+}
+#viewValue{
+  min-width:48px;text-align:center;background:var(--yellow);
+  border:3px solid var(--ink);font-weight:800;padding:6px 8px;
+}
+.settingButtons{display:flex;gap:14px;justify-content:flex-end;}
+#resetBtn{background:var(--red);color:var(--white);}
 footer{
   padding:6px 22px 12px;text-align:center;
   font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.55;
 }
+#version{
+  position:fixed;left:10px;bottom:6px;
+  font-size:9px;letter-spacing:.1em;opacity:.45;pointer-events:none;
+}
 @media (max-width:640px){
   .shapes{display:none;}
-  #panic{margin-left:0;}
+  #settingsBtn{margin-left:0;}
   .key.white{font-size:11px;}
 }
 </style>
@@ -126,6 +163,7 @@ footer{
 <div class="controls">
   <button id="sustain" aria-pressed="false">Sustain: Off</button>
   <div id="rangeIndicator">C4 &ndash; C5</div>
+  <button id="settingsBtn" aria-haspopup="dialog">Settings</button>
   <button id="panic">All Notes Off</button>
 </div>
 <main id="keyboard" aria-label="Piano keyboard">
@@ -133,22 +171,40 @@ footer{
     <div class="white-row" id="whiteRow"></div>
   </div>
 </main>
-<input type="range" id="keySlider" min="0" max="1000" step="1" value="0" aria-label="Keyboard position">
+<input type="range" id="keySlider" min="0" max="1000" step="1" value="500" aria-label="Keyboard position">
 <footer>Touch or slide across keys &middot; Drag the bar below the keys to shift the keyboard &middot; Add to home screen</footer>
+<div id="version">v.1.4</div>
+<div id="settingsOverlay" hidden>
+  <div id="settingsPanel" role="dialog" aria-label="Settings">
+    <h2>Settings</h2>
+    <div class="settingRow">
+      <label for="viewSlider">Keys shown</label>
+      <input type="range" id="viewSlider" min="5" max="12" step="1" value="8" aria-label="Number of keys shown">
+      <span id="viewValue">8</span>
+    </div>
+    <div class="settingButtons">
+      <button id="resetBtn">Reset</button>
+      <button id="closeSettings">Close</button>
+    </div>
+  </div>
+</div>
 <script>
 'use strict';
-const VIEW_WHITE=8;
-const WHITE_MIDIS=[60,62,64,65,67,69,71,72,74,76,77,79,81,83,84];
-const BLACK_KEYS=[
-  {after:0,midi:61},{after:1,midi:63},{after:3,midi:66},{after:4,midi:68},{after:5,midi:70},
-  {after:7,midi:73},{after:8,midi:75},{after:10,midi:78},{after:11,midi:80},{after:12,midi:82}
-];
+const DEFAULT_VISIBLE=8;
+const DEFAULT_SLIDER=500;
+const WHITE_MIDIS=[48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74,76,77,79,81,83,84];
 const SEMITONE_NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const WHITE_COUNT=WHITE_MIDIS.length;
-const MAX_SHIFT_WHITE=WHITE_COUNT-VIEW_WHITE;
-const MAX_SHIFT_PCT=MAX_SHIFT_WHITE/WHITE_COUNT*100;
+const BLACK_KEYS=[];
+[0,7,14].forEach(start=>{
+  const base=WHITE_MIDIS[start];
+  [0,1,3,4,5].forEach((w,i)=>{
+    BLACK_KEYS.push({after:start+w,midi:base+[1,3,6,8,10][i]});
+  });
+});
 
 const state={sustain:false};
+let visibleKeys=DEFAULT_VISIBLE;
 
 const keyboardEl=document.getElementById('keyboard');
 const stripEl=document.getElementById('strip');
@@ -156,8 +212,9 @@ const whiteRow=document.getElementById('whiteRow');
 const sustainBtn=document.getElementById('sustain');
 const rangeIndicator=document.getElementById('rangeIndicator');
 const slider=document.getElementById('keySlider');
-
-stripEl.style.width=(WHITE_COUNT/VIEW_WHITE*100)+'%';
+const settingsOverlay=document.getElementById('settingsOverlay');
+const viewSlider=document.getElementById('viewSlider');
+const viewValue=document.getElementById('viewValue');
 
 WHITE_MIDIS.forEach(midi=>{
   const el=document.createElement('div');
@@ -354,31 +411,69 @@ window.addEventListener('blur',()=>{
 keyboardEl.addEventListener('contextmenu',event=>event.preventDefault());
 document.addEventListener('gesturestart',event=>event.preventDefault());
 
+function setSustain(on){
+  state.sustain=on;
+  sustainBtn.classList.toggle('on',on);
+  sustainBtn.setAttribute('aria-pressed',String(on));
+  sustainBtn.textContent=on?'Sustain: On':'Sustain: Off';
+  if(!on){releaseSustained();}
+}
 sustainBtn.addEventListener('click',()=>{
-  state.sustain=!state.sustain;
-  sustainBtn.classList.toggle('on',state.sustain);
-  sustainBtn.setAttribute('aria-pressed',String(state.sustain));
-  sustainBtn.textContent=state.sustain?'Sustain: On':'Sustain: Off';
-  if(!state.sustain){releaseSustained();}
+  setSustain(!state.sustain);
   blip(state.sustain?660:330,0.08,'square',0.12);
 });
 
-function updateScrollUI(){
+function applyScroll(){
   const f=Number(slider.value)/1000;
-  stripEl.style.transform='translateX('+(-f*MAX_SHIFT_PCT)+'%)';
-  const shiftWhite=f*MAX_SHIFT_WHITE;
+  const maxShiftWhite=WHITE_COUNT-visibleKeys;
+  const maxShiftPct=maxShiftWhite/WHITE_COUNT*100;
+  stripEl.style.transform='translateX('+(-f*maxShiftPct)+'%)';
+  const shiftWhite=f*maxShiftWhite;
   const leftIndex=Math.min(WHITE_COUNT-1,Math.floor(shiftWhite));
-  const rightIndex=Math.min(WHITE_COUNT-1,Math.ceil(shiftWhite+VIEW_WHITE)-1);
+  const rightIndex=Math.min(WHITE_COUNT-1,Math.ceil(shiftWhite+visibleKeys)-1);
   rangeIndicator.textContent=noteName(WHITE_MIDIS[leftIndex])+' \u2013 '+noteName(WHITE_MIDIS[rightIndex]);
 }
-slider.addEventListener('input',updateScrollUI);
+
+function layoutKeyboard(){
+  stripEl.style.width=(WHITE_COUNT/visibleKeys*100)+'%';
+  applyScroll();
+}
+
+slider.addEventListener('input',applyScroll);
+
+viewSlider.addEventListener('input',()=>{
+  visibleKeys=Number(viewSlider.value);
+  viewValue.textContent=String(visibleKeys);
+  layoutKeyboard();
+});
+
+document.getElementById('settingsBtn').addEventListener('click',()=>{
+  settingsOverlay.hidden=false;
+  blip(520,0.08,'triangle',0.14);
+});
+document.getElementById('closeSettings').addEventListener('click',()=>{
+  settingsOverlay.hidden=true;
+  blip(390,0.08,'triangle',0.14);
+});
+settingsOverlay.addEventListener('click',event=>{
+  if(event.target===settingsOverlay){settingsOverlay.hidden=true;}
+});
+document.getElementById('resetBtn').addEventListener('click',()=>{
+  visibleKeys=DEFAULT_VISIBLE;
+  viewSlider.value=DEFAULT_VISIBLE;
+  viewValue.textContent=String(DEFAULT_VISIBLE);
+  slider.value=DEFAULT_SLIDER;
+  setSustain(false);
+  layoutKeyboard();
+  blip(330,0.1,'square',0.12);
+});
 
 document.getElementById('panic').addEventListener('click',()=>{
   allNotesOff();
   blip(180,0.12,'sawtooth',0.12);
 });
 
-updateScrollUI();
+layoutKeyboard();
 </script>
 </body>
 </html>
