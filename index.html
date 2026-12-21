@@ -9,7 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="Bauhaus Keys">
 <meta name="theme-color" content="#F5F0E6">
 <title>Bauhaus Keys</title>
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23FFD500'/%3E%3Crect x='12' y='12' width='76' height='76' fill='none' stroke='%23141414' stroke-width='8'/%3E%3Ccircle cx='50' cy='50' r='19' fill='%23E03C31'/%3E%3C/svg%3E">
+<link rel="icon" href="icon.png" type="image/png">
+<link rel="apple-touch-icon" href="icon.png">
 <style>
 :root{
   --red:#E03C31;
@@ -218,7 +219,7 @@ body.hide-labels .key.white .label{display:none;}
   </div>
 </main>
 <input type="range" id="keySlider" min="0" max="1000" step="1" value="500" aria-label="Keyboard position">
-<div id="version">v.1.7</div>
+<div id="version">v.1.8</div>
 <div id="settingsOverlay" hidden>
   <div id="settingsPanel" role="dialog" aria-label="Settings">
     <h2>Settings</h2>
@@ -351,9 +352,9 @@ function ensureAudio(){
     master.connect(compressor);
     compressor.connect(ctx.destination);
     reverbSend=ctx.createGain();
-    reverbSend.gain.value=0.25;
+    reverbSend.gain.value=0.2;
     const convolver=ctx.createConvolver();
-    convolver.buffer=makeImpulse(1.8,2.5);
+    convolver.buffer=makeImpulse(1.4,3);
     const reverbReturn=ctx.createGain();
     reverbReturn.gain.value=0.6;
     reverbSend.connect(convolver);
@@ -494,7 +495,7 @@ function noteOn(midi){
   gain.gain.setValueAtTime(0,t);
   connectVoice(gain);
   const oscs=INSTRUMENTS[currentInstrument].build(t,freqForMidi(midi),gain);
-  activeVoices.set(midi,{gain,oscs});
+  activeVoices.set(midi,{gain,oscs,start:t});
 }
 
 function releaseVoice(voice,timeConstant){
@@ -510,7 +511,8 @@ function noteOff(midi){
   if(state.sustain){
     sustainedVoices.set(midi,voice);
   }else{
-    releaseVoice(voice,0.12);
+    const held=ctx.currentTime-voice.start;
+    releaseVoice(voice,held<0.15?0.02:0.08);
   }
 }
 
