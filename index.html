@@ -219,7 +219,7 @@ body.hide-labels .key.white .label{display:none;}
   </div>
 </main>
 <input type="range" id="keySlider" min="0" max="1000" step="1" value="500" aria-label="Keyboard position">
-<div id="version">v.1.9</div>
+<div id="version">v.1.10</div>
 <div id="settingsOverlay" hidden>
   <div id="settingsPanel" role="dialog" aria-label="Settings">
     <h2>Settings</h2>
@@ -319,6 +319,7 @@ const activeVoices=new Map();
 const sustainedVoices=new Map();
 const heldCounts=new Map();
 const pointers=new Map();
+const pendingNotes=new Set();
 
 function noteName(midi){
   return SEMITONE_NAMES[((midi%12)+12)%12]+(Math.floor(midi/12)-1);
@@ -506,19 +507,27 @@ const INSTRUMENTS=[
   }}
 ];
 
-function noteOn(midi){
-  ensureAudio();
-  if(sustainedVoices.has(midi)){
-    releaseVoice(sustainedVoices.get(midi),0.03);
-    sustainedVoices.delete(midi);
-  }
-  if(activeVoices.has(midi)){return;}
+function startVoice(midi){
   const t=ctx.currentTime;
   const gain=ctx.createGain();
   gain.gain.setValueAtTime(0,t);
   connectVoice(gain);
   const oscs=INSTRUMENTS[currentInstrument].build(t,freqForMidi(midi),gain);
   activeVoices.set(midi,{gain,oscs,start:t});
+}
+function noteOn(midi){
+  ensureAudio();
+  if(sustainedVoices.has(midi)){
+    releaseVoice(sustainedVoices.get(midi),0.03);
+    sustainedVoices.delete(midi);
+  }
+  if(activeVoices.has(midi)||pendingNotes.has(midi)){return;}
+  if(ctx.state==='running'){startVoice(midi);return;}
+  pendingNotes.add(midi);
+  ctx.resume().then(()=>{
+    pendingNotes.delete(midi);
+    if(ctx.state==='running'&&heldCounts.get(midi)){startVoice(midi);}
+  }).catch(()=>{pendingNotes.delete(midi);});
 }
 
 function releaseVoice(voice,timeConstant){
@@ -528,6 +537,7 @@ function releaseVoice(voice,timeConstant){
 }
 
 function noteOff(midi){
+  pendingNotes.delete(midi);
   const voice=activeVoices.get(midi);
   if(!voice){return;}
   activeVoices.delete(midi);
@@ -547,6 +557,7 @@ function releaseSustained(){
 function allNotesOff(){
   activeVoices.forEach(voice=>releaseVoice(voice,0.05));
   activeVoices.clear();
+  pendingNotes.clear();
   heldCounts.clear();
   releaseSustained();
   pointers.clear();
