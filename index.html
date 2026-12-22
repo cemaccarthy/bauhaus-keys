@@ -219,7 +219,7 @@ body.hide-labels .key.white .label{display:none;}
   </div>
 </main>
 <input type="range" id="keySlider" min="0" max="1000" step="1" value="500" aria-label="Keyboard position">
-<div id="version">v.1.8</div>
+<div id="version">v.1.9</div>
 <div id="settingsOverlay" hidden>
   <div id="settingsPanel" role="dialog" aria-label="Settings">
     <h2>Settings</h2>
@@ -361,8 +361,31 @@ function ensureAudio(){
     convolver.connect(reverbReturn);
     reverbReturn.connect(master);
   }
-  if(ctx.state==='suspended'){ctx.resume();}
+  ctx.onstatechange=()=>{if(ctx.state==='suspended'&&!document.hidden){resumeAudio();}};
+  if(ctx.state!=='running'){ctx.resume().catch(()=>{});}
 }
+function resumeAudio(){
+  if(ctx&&ctx.state!=='running'){ctx.resume().catch(()=>{});}
+}
+let audioUnlocked=false;
+function unlockAudio(){
+  ensureAudio();
+  resumeAudio();
+  if(!audioUnlocked){
+    const buffer=ctx.createBuffer(1,1,ctx.sampleRate);
+    const src=ctx.createBufferSource();
+    src.buffer=buffer;
+    src.connect(ctx.destination);
+    src.start(0);
+    audioUnlocked=true;
+  }
+}
+['touchstart','pointerdown','click'].forEach(evt=>{
+  document.addEventListener(evt,unlockAudio,{passive:true});
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){resumeAudio();}});
+window.addEventListener('pageshow',resumeAudio);
+window.addEventListener('focus',resumeAudio);
 
 function freqForMidi(midi){return 440*Math.pow(2,(midi-69)/12);}
 
@@ -569,8 +592,8 @@ function releaseKey(info){
 keyboardEl.addEventListener('pointerdown',event=>{
   const el=event.target.closest('.key');
   if(!el){return;}
-  event.preventDefault();
   ensureAudio();
+  event.preventDefault();
   pointers.set(event.pointerId,pressKey(el));
 });
 
