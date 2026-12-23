@@ -219,7 +219,7 @@ body.hide-labels .key.white .label{display:none;}
   </div>
 </main>
 <input type="range" id="keySlider" min="0" max="1000" step="1" value="500" aria-label="Keyboard position">
-<div id="version">v.1.11</div>
+<div id="version">v.1.12</div>
 <div id="settingsOverlay" hidden>
   <div id="settingsPanel" role="dialog" aria-label="Settings">
     <h2>Settings</h2>
@@ -377,12 +377,8 @@ function resumeAudio(){
 function unlockAudio(){
   ensureAudio();
   resumeAudio();
-  if(ctx.state!=='running'){
-    const buffer=ctx.createBuffer(1,1,ctx.sampleRate);
-    const src=ctx.createBufferSource();
-    src.buffer=buffer;
-    src.connect(ctx.destination);
-    src.start(0);
+  if(ctx.state!=='running'||ctx.currentTime<=0){
+    blip(440,0.03,'sine',0.02);
     silentAudio.currentTime=0;
     silentAudio.play().catch(()=>{});
   }
@@ -390,6 +386,7 @@ function unlockAudio(){
 ['touchstart','touchend','pointerdown','click'].forEach(evt=>{
   document.addEventListener(evt,unlockAudio,{passive:true});
 });
+setInterval(()=>{if(pendingNotes.size){flushPending();}},50);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){resumeAudio();}});
 window.addEventListener('pageshow',resumeAudio);
 window.addEventListener('focus',resumeAudio);
@@ -528,13 +525,13 @@ function noteOn(midi){
     sustainedVoices.delete(midi);
   }
   if(activeVoices.has(midi)||pendingNotes.has(midi)){return;}
-  if(ctx.state==='running'){startVoice(midi);return;}
+  if(ctx.state==='running'&&ctx.currentTime>0){startVoice(midi);return;}
   pendingNotes.add(midi);
   resumeAudio();
 }
 function startPending(midi){
   pendingNotes.delete(midi);
-  if(ctx.state!=='running'){pendingNotes.add(midi);return;}
+  if(ctx.state!=='running'||ctx.currentTime<=0){pendingNotes.add(midi);return;}
   startVoice(midi);
   if(!heldCounts.get(midi)){
     const voice=activeVoices.get(midi);
@@ -545,7 +542,7 @@ function startPending(midi){
   }
 }
 function flushPending(){
-  if(!ctx||ctx.state!=='running'){return;}
+  if(!ctx||ctx.state!=='running'||ctx.currentTime<=0){return;}
   pendingNotes.forEach(midi=>startPending(midi));
 }
 
