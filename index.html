@@ -219,7 +219,7 @@ body.hide-labels .key.white .label{display:none;}
   </div>
 </main>
 <input type="range" id="keySlider" min="0" max="1000" step="1" value="500" aria-label="Keyboard position">
-<div id="version">v.1.10</div>
+<div id="version">v.1.11</div>
 <div id="settingsOverlay" hidden>
   <div id="settingsPanel" role="dialog" aria-label="Settings">
     <h2>Settings</h2>
@@ -315,6 +315,7 @@ BLACK_KEYS.forEach(({after,midi})=>{
 let ctx=null;
 let master=null;
 let reverbSend=null;
+const silentAudio=new Audio('data:audio/wav;base64,UklGRgAAAbRXQVZFZm10IAAAABAAAQABAAAfQAAAH0AAAQAIZGF0YQAAAZCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA');
 const activeVoices=new Map();
 const sustainedVoices=new Map();
 const heldCounts=new Map();
@@ -362,26 +363,31 @@ function ensureAudio(){
     convolver.connect(reverbReturn);
     reverbReturn.connect(master);
   }
-  ctx.onstatechange=()=>{if(ctx.state==='suspended'&&!document.hidden){resumeAudio();}};
+  ctx.onstatechange=()=>{if(ctx.state==='running'){flushPending();}else if(ctx.state==='suspended'&&!document.hidden){resumeAudio();}};
   if(ctx.state!=='running'){ctx.resume().catch(()=>{});}
 }
 function resumeAudio(){
-  if(ctx&&ctx.state!=='running'){ctx.resume().catch(()=>{});}
+  if(!ctx){return;}
+  if(ctx.state!=='running'){
+    ctx.resume().then(()=>{flushPending();}).catch(()=>{});
+  }else{
+    flushPending();
+  }
 }
-let audioUnlocked=false;
 function unlockAudio(){
   ensureAudio();
   resumeAudio();
-  if(!audioUnlocked){
+  if(ctx.state!=='running'){
     const buffer=ctx.createBuffer(1,1,ctx.sampleRate);
     const src=ctx.createBufferSource();
     src.buffer=buffer;
     src.connect(ctx.destination);
     src.start(0);
-    audioUnlocked=true;
+    silentAudio.currentTime=0;
+    silentAudio.play().catch(()=>{});
   }
 }
-['touchstart','pointerdown','click'].forEach(evt=>{
+['touchstart','touchend','pointerdown','click'].forEach(evt=>{
   document.addEventListener(evt,unlockAudio,{passive:true});
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){resumeAudio();}});
@@ -524,10 +530,23 @@ function noteOn(midi){
   if(activeVoices.has(midi)||pendingNotes.has(midi)){return;}
   if(ctx.state==='running'){startVoice(midi);return;}
   pendingNotes.add(midi);
-  ctx.resume().then(()=>{
-    pendingNotes.delete(midi);
-    if(ctx.state==='running'&&heldCounts.get(midi)){startVoice(midi);}
-  }).catch(()=>{pendingNotes.delete(midi);});
+  resumeAudio();
+}
+function startPending(midi){
+  pendingNotes.delete(midi);
+  if(ctx.state!=='running'){pendingNotes.add(midi);return;}
+  startVoice(midi);
+  if(!heldCounts.get(midi)){
+    const voice=activeVoices.get(midi);
+    if(voice){
+      releaseVoice(voice,0.02);
+      activeVoices.delete(midi);
+    }
+  }
+}
+function flushPending(){
+  if(!ctx||ctx.state!=='running'){return;}
+  pendingNotes.forEach(midi=>startPending(midi));
 }
 
 function releaseVoice(voice,timeConstant){
@@ -537,7 +556,6 @@ function releaseVoice(voice,timeConstant){
 }
 
 function noteOff(midi){
-  pendingNotes.delete(midi);
   const voice=activeVoices.get(midi);
   if(!voice){return;}
   activeVoices.delete(midi);
