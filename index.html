@@ -187,6 +187,17 @@ body.hide-labels .key.white .label{display:none;}
   position:fixed;left:10px;bottom:6px;
   font-size:9px;letter-spacing:.1em;opacity:.45;pointer-events:none;
 }
+#startScreen{
+  position:fixed;inset:0;z-index:30;
+  background:var(--paper);
+  display:flex;align-items:center;justify-content:center;padding:22px;
+}
+#startScreen[hidden]{display:none;}
+.startCard{display:flex;flex-direction:column;align-items:center;gap:22px;text-align:center;}
+.startShapes{display:flex;align-items:center;gap:16px;}
+.startTitle{font-size:clamp(28px,6vw,44px);}
+.startHint{font-size:14px;letter-spacing:.12em;text-transform:uppercase;opacity:.6;}
+#startBtn{background:var(--red);color:var(--on-accent);font-size:22px;padding:18px 48px;}
 @media (max-width:640px){
   .shapes{display:none;}
   #settingsBtn{margin-left:0;}
@@ -195,6 +206,18 @@ body.hide-labels .key.white .label{display:none;}
 </style>
 </head>
 <body>
+<div id="startScreen">
+  <div class="startCard">
+    <div class="startShapes" aria-hidden="true">
+      <div class="shape circle"></div>
+      <div class="shape triangle"></div>
+      <div class="shape square"></div>
+    </div>
+    <h1 class="startTitle">BAUHAUS <span class="accent">KEYS</span></h1>
+    <p class="startHint">Tap start to enable sound</p>
+    <button id="startBtn">Start</button>
+  </div>
+</div>
 <header>
   <h1>BAUHAUS <span class="accent">KEYS</span></h1>
   <div class="shapes" aria-hidden="true">
@@ -219,7 +242,7 @@ body.hide-labels .key.white .label{display:none;}
   </div>
 </main>
 <input type="range" id="keySlider" min="0" max="1000" step="1" value="500" aria-label="Keyboard position">
-<div id="version">v.1.13</div>
+<div id="version">v.1.14</div>
 <div id="settingsOverlay" hidden>
   <div id="settingsPanel" role="dialog" aria-label="Settings">
     <h2>Settings</h2>
@@ -287,6 +310,8 @@ const instrumentMenu=document.getElementById('instrumentMenu');
 const labelsToggle=document.getElementById('labelsToggle');
 const themeToggles=document.querySelectorAll('.themeToggle');
 const themeQuery=window.matchMedia('(prefers-color-scheme: dark)');
+const startScreen=document.getElementById('startScreen');
+const startBtn=document.getElementById('startBtn');
 
 WHITE_MIDIS.forEach(midi=>{
   const el=document.createElement('div');
@@ -783,6 +808,13 @@ labelsToggle.addEventListener('click',()=>{
   blip(labelsOn?620:340,0.07,'triangle',0.12);
 });
 
+startBtn.addEventListener('click',()=>{
+  unlockAudio();
+  sessionReady=true;
+  flushPending();
+  blip(660,0.12,'triangle',0.15);
+  startScreen.hidden=true;
+});
 document.getElementById('settingsBtn').addEventListener('click',()=>{
   instrumentMenu.hidden=true;
   settingsOverlay.hidden=false;
